@@ -27,6 +27,9 @@ object LinkManager {
     @Volatile var onEvent: ((String, String, String, String) -> Unit)? = null
     @Volatile var onStatus: ((String) -> Unit)? = null
     private val lock = Any()
+    @Volatile private var wifiServer: ServerSocket? = null
+    @Volatile private var bluetoothServer: BluetoothServerSocket? = null
+    @Volatile private var closeCurrent: (() -> Unit)? = null
 
     fun dashboardIp(context: Context): String {
         return try {
@@ -37,14 +40,16 @@ object LinkManager {
     }
 
     fun startDashboard() {
+        if (running) return
         running = true
         Thread {
             try {
                 val server = ServerSocket(PORT)
+                wifiServer = server
                 onStatus?.invoke("Wi-Fi dashboard ready on port $PORT")
                 while (running) {
                     val socket = server.accept()
-                    attach(socket.getInputStream().bufferedReader(), socket.getOutputStream().writer().buffered())
+                    attach(socket.getInputStream().bufferedReader(), socket.getOutputStream().writer().buffered()) { socket.close() }
                     onStatus?.invoke("Phone connected over Wi-Fi")
                 }
             } catch (e: Exception) { if (running) onStatus?.invoke("Wi-Fi: ${e.message}") }
@@ -52,8 +57,8 @@ object LinkManager {
         startBluetoothServer()
     }
 
-    private fun attach(reader: BufferedReader, output: java.io.BufferedWriter) {
-        synchronized(lock) { writer = PrintWriter(output, true) }
+    private fun attach(reader: BufferedReader, output: java.io.BufferedWriter, close: () -> Unit) {
+        synchronized(lock) { writer = PrintWriter(output, true); closeCurrent = close }
         Thread {
             try {
                 while (running) {
@@ -61,7 +66,7 @@ object LinkManager {
                     decode(line)
                 }
             } catch (_: Exception) { }
-            synchronized(lock) { writer = null }
+            synchronized(lock) { writer = null; closeCurrent = null }
             onStatus?.invoke("Connection closed")
         }.start()
     }
@@ -110,9 +115,10 @@ object LinkManager {
                 val adapter = BluetoothAdapter.getDefaultAdapter() ?: return@Thread
                 val server: BluetoothServerSocket =
                     adapter.listenUsingRfcommWithServiceRecord("DriveDeck Connect", SERVICE_UUID)
+                bluetoothServer = server
                 while (running) {
                     val socket = server.accept()
-                    attach(socket.inputStream.bufferedReader(), socket.outputStream.writer().buffered())
+                    attach(socket.inputStream.bufferedReader(), socket.outputStream.writer().buffered()) { socket.close() }
                     onStatus?.invoke("Phone connected over Bluetooth")
                 }
             } catch (e: Exception) { if (running) onStatus?.invoke("Bluetooth standby: pair phones first") }
@@ -136,5 +142,17 @@ object LinkManager {
         }.start()
     }
 
-    fun stop() { running = false; synchronized(lock) { writer?.close(); writer = null } }
+    fun stop() {
+        running = false
+        try { wifiServer?.close() } catch (_: Exception) { }
+        try { bluetoothServer?.close() } catch (_: Exception) { }
+        wifiServer = null
+        bluetoothServer = null
+        synchronized(lock) {
+            try { writer?.close() } catch (_: Exception) { }
+            writer = null
+            try { closeCurrent?.invoke() } catch (_: Exception) { }
+            closeCurrent = null
+        }
+    }
 }
