@@ -180,7 +180,8 @@ private fun DriveDeckConnectScreen(
     onConnectWifi: () -> Unit, onConnectBluetooth: () -> Unit,
     onPair: () -> Unit, onNotificationAccess: () -> Unit, notificationAccess: Boolean,
     onMaps: () -> Unit, onMusic: () -> Unit, onPhone: () -> Unit, onVoice: () -> Unit,
-    onDial: (String) -> Unit, onMedia: (String) -> Unit, onReply: (String, String) -> Unit
+    onDial: (String) -> Unit, onMedia: (String) -> Unit, onReply: (String, String) -> Unit,
+    isDefaultDialer: Boolean, onDefaultDialer: () -> Unit, onCall: (String) -> Unit
 ) {
     var now by remember { mutableStateOf(Date()) }
     var number by remember { mutableStateOf("") }
