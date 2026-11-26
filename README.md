@@ -6,7 +6,7 @@ DriveDeck Connect is an Android 11+ two-phone dashboard/companion prototype. Ins
 
 - **Two roles in one APK:** Dashboard phone and Main phone companion.
 - **Wi-Fi and Bluetooth transport:** local TCP on port 47832 or paired Bluetooth Classic RFCOMM.
-- **Notification mirroring:** forwards supported Android notification titles and preview text from the main phone. Incoming-call category notifications are also surfaced as call alerts when the phone's dialer posts them.
+- **Notification mirroring:** forwards supported Android notification titles and preview text from the main phone. When DriveDeck is selected as the Main phone's Android default dialer, Telecom call state is relayed and the dashboard can Answer, Reject and End calls.
 - **Dashboard shortcuts:** Maps/navigation, music app, dialer and voice recognition.
 - **Remote music controls:** previous, play/pause and next using active Android media sessions exposed by the music app.
 - **Landscape dashboard:** dashboard role requests sensor-landscape orientation; companion role uses portrait.
@@ -25,7 +25,7 @@ DriveDeck Connect is an Android 11+ two-phone dashboard/companion prototype. Ins
 ## Important Android limitations
 
 - **Call control:** cellular Answer, Reject and End commands are available only after the user explicitly selects DriveDeck as the default dialer on the SIM-equipped Main phone. The user can restore their previous dialer in Android Settings. This does not itself route call audio to the dashboard phone or implement Bluetooth HFP; use the car's normal Bluetooth hands-free pairing for audio.
-- **SMS / WhatsApp replies:** notification previews can be mirrored when the source app allows previews. Reply actions are not implemented yet; support differs by app and Android version.
+- **SMS / WhatsApp replies:** notification previews can be mirrored when the source app allows previews. A quick-reply field appears for notifications exposing Android RemoteInput; actual sending depends on the app.
 - Media transport commands work only with apps that publish active media sessions and allow the notification-listener service to control them.
 - Notification access is powerful. Notification content travels over the local Wi-Fi or paired Bluetooth link. The application-level message stream is Base64 framed, **not encrypted**. Use a trusted private network and avoid forwarding sensitive previews.
 - This is not a certified Android Auto receiver and does not project Android Auto onto a vehicle head unit. Use safely and obey local hands-free laws.
