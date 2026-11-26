@@ -71,6 +71,10 @@ class MainActivity : ComponentActivity() {
                         if (app == "command") {
                             if (title == "DIAL") openDialer(body)
                             else if (title == "MEDIA") NotificationRelayService.controlMedia(this@MainActivity, body)
+                            else if (title == "REPLY") {
+                                val sent = NotificationRelayService.sendReply(this@MainActivity, body, key)
+                                Toast.makeText(this@MainActivity, if (sent) "Reply sent" else "This notification no longer supports replies", Toast.LENGTH_SHORT).show()
+                            }
                         } else {
                             events.add(0, DriveEvent(app, title, body, key))
                             while (events.size > 40) events.removeAt(events.lastIndex)
@@ -94,7 +98,7 @@ class MainActivity : ComponentActivity() {
                 onPhone = { launch(Intent(Intent.ACTION_DIAL)) },
                 onVoice = { startVoice() },
                 onDial = { LinkManager.sendCommand("DIAL", it) },
-                onMedia = { LinkManager.sendCommand("MEDIA", it) }
+                onMedia = { LinkManager.sendCommand("MEDIA", it) },\n                onReply = { notificationKey, reply -> LinkManager.sendCommand("REPLY", notificationKey, reply) }
             )
         }
     }
@@ -186,11 +190,16 @@ private fun DriveDeckConnectScreen(
                 if (events.isEmpty()) Text("Notifications from your main phone will appear here.", color = Color.Gray, fontSize = 12.sp)
                 LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                     items(events) { event ->
+                        var replyText by remember(event.key) { mutableStateOf("") }
                         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
                             Column(Modifier.padding(12.dp)) {
                                 Text(if (event.app.startsWith("incoming-call:")) "INCOMING CALL • " + event.title else event.title.ifBlank { event.app }, color = Color.White, fontWeight = FontWeight.Bold)
                                 Text(event.body, color = Color.LightGray, fontSize = 13.sp)
-                                Text(event.app, color = Accent, fontSize = 10.sp)
+                                Text(event.app.removePrefix("incoming-call:"), color = Accent, fontSize = 10.sp)
+                                if (event.key.startsWith("reply:")) {
+                                    OutlinedTextField(value = replyText, onValueChange = { replyText = it }, label = { Text("Quick reply") }, modifier = Modifier.fillMaxWidth())
+                                    Button(onClick = { if (replyText.isNotBlank()) { onReply(event.key.removePrefix("reply:"), replyText); replyText = "" } }, enabled = replyText.isNotBlank()) { Text("Send reply") }
+                                }
                             }
                         }
                     }
