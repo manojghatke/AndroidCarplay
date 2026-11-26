@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
 import android.content.ActivityNotFoundException
+import android.content.pm.ActivityInfo
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -55,7 +56,7 @@ class MainActivity : ComponentActivity() {
         }
         if (Build.VERSION.SDK_INT >= 33) permissions += Manifest.permission.POST_NOTIFICATIONS
         if (permissions.isNotEmpty()) permissionLauncher.launch(permissions.toTypedArray())
-        LinkManager.startDashboard()
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         setContent {
             var role by remember { mutableStateOf("Dashboard phone") }
             var wifiIp by remember { mutableStateOf("") }
@@ -67,7 +68,7 @@ class MainActivity : ComponentActivity() {
                 LinkManager.onEvent = { app, title, body, key ->
                     runOnUiThread {
                         if (app == "command") {
-                            if (title == "DIAL") openDialer(body)
+                            if (title == "DIAL") openDialer(body)\n                            else if (title == "MEDIA") NotificationRelayService.controlMedia(this@MainActivity, body)
                         } else {
                             events.add(0, DriveEvent(app, title, body, key))
                             while (events.size > 40) events.removeAt(events.lastIndex)
@@ -77,7 +78,7 @@ class MainActivity : ComponentActivity() {
                 onDispose { LinkManager.onStatus = null; LinkManager.onEvent = null }
             }
             DriveDeckConnectScreen(
-                role = role, onRole = { role = it; if (it == "Dashboard phone") LinkManager.startDashboard() },
+                role = role, onRole = { role = it; requestedOrientation = if (it == "Dashboard phone") ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; if (it == "Dashboard phone") LinkManager.startDashboard() else LinkManager.stop() },
                 wifiIp = wifiIp, onWifiIp = { wifiIp = it },
                 bluetoothMac = bluetoothMac, onBluetoothMac = { bluetoothMac = it },
                 status = status, events = events,
@@ -90,7 +91,7 @@ class MainActivity : ComponentActivity() {
                 onMusic = { launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)) },
                 onPhone = { launch(Intent(Intent.ACTION_DIAL)) },
                 onVoice = { startVoice() },
-                onDial = { LinkManager.sendCommand("DIAL", it) }
+                onDial = { LinkManager.sendCommand("DIAL", it) },\n                onMedia = { LinkManager.sendCommand("MEDIA", it) }
             )
         }
     }
