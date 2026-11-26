@@ -102,7 +102,7 @@ object LinkManager {
         Thread {
             try {
                 val socket = Socket(ip.trim(), PORT)
-                attach(socket.getInputStream().bufferedReader(), socket.getOutputStream().writer().buffered())
+                attach(socket.getInputStream().bufferedReader(), socket.getOutputStream().writer().buffered()) { socket.close() }
                 onStatus?.invoke("Connected over Wi-Fi")
             } catch (e: Exception) { onStatus?.invoke("Wi-Fi connection failed: ${e.message}") }
         }.start()
@@ -136,7 +136,7 @@ object LinkManager {
                 val socket: BluetoothSocket = device.createRfcommSocketToServiceRecord(SERVICE_UUID)
                 adapter.cancelDiscovery()
                 socket.connect()
-                attach(socket.inputStream.bufferedReader(), socket.outputStream.writer().buffered())
+                attach(socket.inputStream.bufferedReader(), socket.outputStream.writer().buffered()) { socket.close() }
                 onStatus?.invoke("Connected over Bluetooth")
             } catch (e: Exception) { onStatus?.invoke("Bluetooth connection failed: ${e.message}") }
         }.start()
