@@ -1,17 +1,23 @@
 package com.drivedeck.app
 
+import android.Manifest
+import android.app.NotificationManager
+import android.bluetooth.BluetoothAdapter
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognizerIntent
-import android.provider.ContactsContract
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,133 +35,186 @@ private val Night = Color(0xFF101820)
 private val Panel = Color(0xFF1D2A35)
 private val Accent = Color(0xFF59D6C5)
 
+data class DriveEvent(val app: String, val title: String, val body: String, val key: String)
+
 class MainActivity : ComponentActivity() {
     private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) handleVoiceCommand(spoken)
     }
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(16, 24, 32)
         window.navigationBarColor = android.graphics.Color.rgb(16, 24, 32)
-        setContent { DriveDeckScreen(
-            onMaps = { launch(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q="))) },
-            onMusic = { launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)) },
-            onPhone = { launch(Intent(Intent.ACTION_DIAL)) },
-            onContacts = { launch(Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI)) },
-            onVoice = { startVoice() }
-        ) }
+        val permissions = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= 31) {
+            permissions += Manifest.permission.BLUETOOTH_CONNECT
+            permissions += Manifest.permission.BLUETOOTH_SCAN
+        }
+        if (Build.VERSION.SDK_INT >= 33) permissions += Manifest.permission.POST_NOTIFICATIONS
+        if (permissions.isNotEmpty()) permissionLauncher.launch(permissions.toTypedArray())
+        setContent {
+            var role by remember { mutableStateOf("Dashboard phone") }
+            var wifiIp by remember { mutableStateOf("") }
+            var bluetoothMac by remember { mutableStateOf("") }
+            var status by remember { mutableStateOf("Not connected") }
+            val events = remember { mutableStateListOf<DriveEvent>() }
+            DisposableEffect(Unit) {
+                LinkManager.onStatus = { runOnUiThread { status = it } }
+                LinkManager.onEvent = { app, title, body, key ->
+                    runOnUiThread {
+                        if (app == "command") {
+                            if (title == "DIAL") openDialer(body)
+                        } else {
+                            events.add(0, DriveEvent(app, title, body, key))
+                            while (events.size > 40) events.removeAt(events.lastIndex)
+                        }
+                    }
+                }
+                onDispose { LinkManager.onStatus = null; LinkManager.onEvent = null }
+            }
+            DriveDeckConnectScreen(
+                role = role, onRole = { role = it; if (it == "Dashboard phone") LinkManager.startDashboard() },
+                wifiIp = wifiIp, onWifiIp = { wifiIp = it },
+                bluetoothMac = bluetoothMac, onBluetoothMac = { bluetoothMac = it },
+                status = status, events = events,
+                onConnectWifi = { LinkManager.connectWifi(wifiIp) },
+                onConnectBluetooth = { LinkManager.connectBluetooth(bluetoothMac) },
+                onPair = { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+                onNotificationAccess = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                notificationAccess = isNotificationAccessEnabled(),
+                onMaps = { launch(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q="))) },
+                onMusic = { launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)) },
+                onPhone = { launch(Intent(Intent.ACTION_DIAL)) },
+                onVoice = { startVoice() },
+                onDial = { LinkManager.sendCommand("DIAL", it) }
+            )
+        }
+    }
+
+    private fun isNotificationAccessEnabled(): Boolean {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        return if (Build.VERSION.SDK_INT >= 27) manager.isNotificationListenerAccessGranted(
+            android.content.ComponentName(this, NotificationRelayService::class.java)
+        ) else Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true
     }
 
     private fun launch(intent: Intent) {
         try { startActivity(intent) }
-        catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "No compatible app found", Toast.LENGTH_SHORT).show()
-        }
+        catch (_: ActivityNotFoundException) { Toast.makeText(this, "No compatible app found", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun openDialer(number: String) {
+        launch(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
     }
 
     private fun startVoice() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Try: open maps, call, contacts, or play music")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Try: maps, music, or phone")
         }
         try { voiceLauncher.launch(intent) }
-        catch (_: ActivityNotFoundException) { Toast.makeText(this, "Voice recognition is unavailable", Toast.LENGTH_SHORT).show() }
+        catch (_: ActivityNotFoundException) { Toast.makeText(this, "Voice recognition unavailable", Toast.LENGTH_SHORT).show() }
     }
 
     private fun handleVoiceCommand(raw: String) {
-        val command = raw.lowercase(Locale.getDefault())
         when {
-            "map" in command || "navigation" in command || "direction" in command ->
-                launch(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")))
-            "music" in command || "song" in command || "play" in command ->
-                launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC))
-            "contact" in command || "phonebook" in command ->
-                launch(Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI))
-            "call" in command || "phone" in command -> launch(Intent(Intent.ACTION_DIAL))
-            else -> Toast.makeText(this, "Try: maps, music, contacts, or phone", Toast.LENGTH_LONG).show()
+            "map" in raw.lowercase() || "navigation" in raw.lowercase() -> launch(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=")))
+            "music" in raw.lowercase() || "play" in raw.lowercase() -> launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC))
+            "phone" in raw.lowercase() || "call" in raw.lowercase() -> launch(Intent(Intent.ACTION_DIAL))
+            else -> Toast.makeText(this, "Try: maps, music, or phone", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
     }
 }
 
 @Composable
-private fun DriveDeckScreen(
-    onMaps: () -> Unit,
-    onMusic: () -> Unit,
-    onPhone: () -> Unit,
-    onContacts: () -> Unit,
-    onVoice: () -> Unit
+private fun DriveDeckConnectScreen(
+    role: String, onRole: (String) -> Unit,
+    wifiIp: String, onWifiIp: (String) -> Unit,
+    bluetoothMac: String, onBluetoothMac: (String) -> Unit,
+    status: String, events: List<DriveEvent>,
+    onConnectWifi: () -> Unit, onConnectBluetooth: () -> Unit,
+    onPair: () -> Unit, onNotificationAccess: () -> Unit, notificationAccess: Boolean,
+    onMaps: () -> Unit, onMusic: () -> Unit, onPhone: () -> Unit, onVoice: () -> Unit,
+    onDial: (String) -> Unit
 ) {
     var now by remember { mutableStateOf(Date()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = Date()
-            kotlinx.coroutines.delay(1000)
-        }
-    }
+    var number by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { while (true) { now = Date(); kotlinx.coroutines.delay(1000) } }
     val time = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(now) }
-    val date = remember(now) { SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(now) }
-
-    MaterialTheme(colorScheme = darkColorScheme(
-        background = Night, surface = Panel, primary = Accent,
-        onBackground = Color.White, onSurface = Color.White
-    )) {
-        Column(
-            modifier = Modifier.fillMaxSize().background(Night).padding(horizontal = 22.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
+    val date = remember(now) { SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(now) }
+    MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Accent, onSurface = Color.White)) {
+        Column(Modifier.fillMaxSize().background(Night).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("DRIVEDECK", color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Text("READY TO DRIVE", color = Color.LightGray, fontSize = 12.sp)
+                Text("DRIVEDECK CONNECT", color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(if (status.contains("connected", true)) "● LINKED" else "○ OFFLINE", color = if (status.contains("connected", true)) Accent else Color.LightGray, fontSize = 11.sp)
             }
-            Spacer(Modifier.height(10.dp))
-            Text(time, fontSize = 76.sp, fontWeight = FontWeight.Light, color = Color.White)
-            Text(date, color = Color.LightGray, fontSize = 18.sp)
-            Spacer(Modifier.height(8.dp))
-            Text("Your drive, at a glance", color = Accent, fontSize = 14.sp)
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    DriveTile("Navigate", "Open maps", "↗", Modifier.weight(1f), onMaps)
-                    DriveTile("Music", "Play audio", "♫", Modifier.weight(1f), onMusic)
+            if (role == "Dashboard phone") {
+                Text(time, color = Color.White, fontSize = 64.sp, fontWeight = FontWeight.Light)
+                Text(date, color = Color.LightGray)
+                Text("Car dashboard", color = Accent, modifier = Modifier.padding(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Tile("Navigate", "↗", Modifier.weight(1f), onMaps)
+                    Tile("Music", "♫", Modifier.weight(1f), onMusic)
+                    Tile("Phone", "☎", Modifier.weight(1f), onPhone)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    DriveTile("Phone", "Open dialer", "☎", Modifier.weight(1f), onPhone)
-                    DriveTile("Contacts", "Find a person", "◎", Modifier.weight(1f), onContacts)
+                Text("Connection details", color = Accent, modifier = Modifier.padding(top = 12.dp))
+                Text("Wi-Fi IP: ${LinkManager.dashboardIp(androidx.compose.ui.platform.LocalContext.current)}  •  Port $47832", color = Color.LightGray, fontSize = 12.sp)
+                Text("Keep this screen open while connected. On the main phone, enter this IP.", color = Color.Gray, fontSize = 11.sp)
+                Button(onClick = onVoice, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("🎙 Voice command") }
+                Text("Incoming notifications", color = Accent, modifier = Modifier.align(Alignment.Start).padding(top = 10.dp))
+                if (events.isEmpty()) Text("Notifications from your main phone will appear here.", color = Color.Gray, fontSize = 12.sp)
+                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    items(events) { event ->
+                        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(event.title.ifBlank { event.app }, color = Color.White, fontWeight = FontWeight.Bold)
+                                Text(event.body, color = Color.LightGray, fontSize = 13.sp)
+                                Text(event.app, color = Accent, fontSize = 10.sp)
+                            }
+                        }
+                    }
                 }
+            } else {
+                Text("Main phone companion", color = Color.White, fontSize = 25.sp, modifier = Modifier.padding(vertical = 18.dp))
+                Text("This phone keeps its SIM and forwards supported notifications to the dashboard phone.", color = Color.LightGray)
+                Text("1. Enable notification access", color = Accent, modifier = Modifier.align(Alignment.Start).padding(top = 20.dp))
+                Button(onClick = onNotificationAccess, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (notificationAccess) "Notification access enabled" else "Enable notification access")
+                }
+                Text("2. Connect both phones", color = Accent, modifier = Modifier.align(Alignment.Start).padding(top = 18.dp))
+                OutlinedTextField(value = wifiIp, onValueChange = onWifiIp, label = { Text("Dashboard phone Wi-Fi IP") }, modifier = Modifier.fillMaxWidth())
+                Button(onClick = onConnectWifi, modifier = Modifier.fillMaxWidth()) { Text("Connect using Wi-Fi") }
+                Text("Bluetooth fallback (pair phones in Android Settings first)", color = Color.LightGray, fontSize = 12.sp)
+                OutlinedTextField(value = bluetoothMac, onValueChange = onBluetoothMac, label = { Text("Paired dashboard Bluetooth MAC") }, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onPair, modifier = Modifier.weight(1f)) { Text("Pair devices") }
+                    Button(onClick = onConnectBluetooth, modifier = Modifier.weight(1f)) { Text("Connect Bluetooth") }
+                }
+                Text("Optional: send a dial request to the main phone", color = Accent, modifier = Modifier.align(Alignment.Start).padding(top = 16.dp))
+                OutlinedTextField(value = number, onValueChange = { number = it }, label = { Text("Phone number") }, modifier = Modifier.fillMaxWidth())
+                Button(onClick = { if (number.isNotBlank()) onDial(number) }, modifier = Modifier.fillMaxWidth()) { Text("Open dialer on main phone") }
+                Spacer(Modifier.weight(1f))
+                Text("Connection: $status", color = Color.Gray, fontSize = 12.sp)
             }
-            Spacer(Modifier.weight(1f))
-            Button(
-                onClick = onVoice,
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-                shape = RoundedCornerShape(22.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Night)
-            ) {
-                Text("🎙  VOICE COMMAND", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            }
-            Text("Drive safely • Use hands-free features where legal", color = Color.Gray, fontSize = 11.sp)
+            Text("Use only when safely parked. Notification previews may contain private information.", color = Color.Gray, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
 
 @Composable
-private fun DriveTile(title: String, subtitle: String, symbol: String, modifier: Modifier, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = modifier.height(132.dp),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel)
-    ) {
-        Column(
-            Modifier.fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(symbol, color = Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Column {
-                Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text(subtitle, color = Color.LightGray, fontSize = 12.sp)
-            }
+private fun Tile(title: String, symbol: String, modifier: Modifier, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = modifier.height(90.dp), shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)) {
+        Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(symbol, color = Accent, fontSize = 26.sp)
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold)
         }
     }
 }
