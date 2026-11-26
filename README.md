@@ -21,7 +21,7 @@ A two-phone Android dashboard/companion prototype for Android 11 (API 30) and ne
 5. Send a test notification to the main phone.
 
 ## Android limitations and privacy
-- Notification access is a powerful user-granted permission. Notification content is sent only over the local Wi-Fi or paired Bluetooth link; this starter does not use a cloud relay or analytics.
+- Notification access is a powerful user-granted permission. Notification content is sent over the local Wi-Fi or paired Bluetooth link; this starter does not use a cloud relay or analytics. The current prototype does not encrypt the application-level message stream, so use only on a trusted network and do not forward sensitive notification previews.
 - Some apps hide notification previews, so their message text cannot be forwarded. This build mirrors notification text; it does not yet implement universal SMS/WhatsApp reply.
 - Cellular call answer/reject requires a supported Bluetooth hands-free (HFP) implementation or a default-dialer/InCallService role. This build does **not** remotely answer or reject calls. A dial request opens the main phone's dialer for user confirmation.
 - Android manufacturers may restrict background services/networking. Keep the app open during testing; battery optimization may need to be disabled manually.

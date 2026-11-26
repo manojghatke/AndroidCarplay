@@ -93,6 +93,7 @@ object LinkManager {
 
     @SuppressLint("MissingPermission")
     fun connectWifi(ip: String) {
+        running = true
         Thread {
             try {
                 val socket = Socket(ip.trim(), PORT)
@@ -120,6 +121,7 @@ object LinkManager {
 
     @SuppressLint("MissingPermission")
     fun connectBluetooth(mac: String) {
+        running = true
         Thread {
             try {
                 val adapter = BluetoothAdapter.getDefaultAdapter()

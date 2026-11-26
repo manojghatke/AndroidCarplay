@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
         }
         if (Build.VERSION.SDK_INT >= 33) permissions += Manifest.permission.POST_NOTIFICATIONS
         if (permissions.isNotEmpty()) permissionLauncher.launch(permissions.toTypedArray())
+        LinkManager.startDashboard()
         setContent {
             var role by remember { mutableStateOf("Dashboard phone") }
             var wifiIp by remember { mutableStateOf("") }
@@ -151,9 +152,13 @@ private fun DriveDeckConnectScreen(
     val date = remember(now) { SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(now) }
     MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Accent, onSurface = Color.White)) {
         Column(Modifier.fillMaxSize().background(Night).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("DRIVEDECK CONNECT", color = Accent, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(if (status.contains("connected", true)) "● LINKED" else "○ OFFLINE", color = if (status.contains("connected", true)) Accent else Color.LightGray, fontSize = 11.sp)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onRole("Dashboard phone") }, modifier = Modifier.weight(1f)) { Text("Dashboard") }
+                OutlinedButton(onClick = { onRole("Main phone") }, modifier = Modifier.weight(1f)) { Text("Main phone") }
             }
             if (role == "Dashboard phone") {
                 Text(time, color = Color.White, fontSize = 64.sp, fontWeight = FontWeight.Light)
