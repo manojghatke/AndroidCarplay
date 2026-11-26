@@ -40,13 +40,15 @@ private val Accent = Color(0xFF59D6C5)
 data class DriveEvent(val app: String, val title: String, val body: String, val key: String)
 
 class MainActivity : ComponentActivity() {
+    private val defaultDialerState = mutableStateOf(false)
     private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) handleVoiceCommand(spoken)
     }
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { LinkManager.startDashboard() }
     private val dialerRoleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        Toast.makeText(this, if (isDefaultDialer()) "DriveDeck is now the default dialer" else "Default dialer role was not granted", Toast.LENGTH_LONG).show()
+        defaultDialerState.value = isDefaultDialer()
+        Toast.makeText(this, if (defaultDialerState.value) "DriveDeck is now the default dialer" else "Default dialer role was not granted", Toast.LENGTH_LONG).show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,7 +64,9 @@ class MainActivity : ComponentActivity() {
         if (permissions.isNotEmpty()) permissionLauncher.launch(permissions.toTypedArray())
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         LinkManager.startDashboard()
+        defaultDialerState.value = isDefaultDialer()
         setContent {
+            val dialerEnabled = defaultDialerState.value
             var role by remember { mutableStateOf("Dashboard phone") }
             var wifiIp by remember { mutableStateOf("") }
             var bluetoothMac by remember { mutableStateOf("") }
@@ -104,7 +108,7 @@ class MainActivity : ComponentActivity() {
                 onPair = { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
                 onNotificationAccess = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                 notificationAccess = isNotificationAccessEnabled(),
-                isDefaultDialer = isDefaultDialer(),
+                isDefaultDialer = dialerEnabled,
                 onDefaultDialer = { requestDefaultDialer() },
                 onMaps = { launch(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q="))) },
                 onMusic = { launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)) },
