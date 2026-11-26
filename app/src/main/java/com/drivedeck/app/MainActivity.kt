@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.app.role.RoleManager
 import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -44,6 +45,9 @@ class MainActivity : ComponentActivity() {
         if (!spoken.isNullOrBlank()) handleVoiceCommand(spoken)
     }
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { LinkManager.startDashboard() }
+    private val dialerRoleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        Toast.makeText(this, if (isDefaultDialer()) "DriveDeck is now the default dialer" else "Default dialer role was not granted", Toast.LENGTH_LONG).show()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,11 +74,18 @@ class MainActivity : ComponentActivity() {
                     runOnUiThread {
                         if (app == "command") {
                             if (title == "DIAL") openDialer(body)
+                            else if (title == "CALL") {
+                                val handled = DriveDeckInCallService.handleRemoteCommand(body)
+                                if (!handled) Toast.makeText(this@MainActivity, "No eligible call to control", Toast.LENGTH_SHORT).show()
+                            }
                             else if (title == "MEDIA") NotificationRelayService.controlMedia(this@MainActivity, body)
                             else if (title == "REPLY") {
                                 val sent = NotificationRelayService.sendReply(this@MainActivity, body, key)
                                 Toast.makeText(this@MainActivity, if (sent) "Reply sent" else "This notification no longer supports replies", Toast.LENGTH_SHORT).show()
                             }
+                        } else if (app == "call-control") {
+                            events.removeAll { it.app == "call-control" }
+                            if (body != "IDLE") events.add(0, DriveEvent(app, title, body, key))
                         } else {
                             events.add(0, DriveEvent(app, title, body, key))
                             while (events.size > 40) events.removeAt(events.lastIndex)
@@ -93,15 +104,32 @@ class MainActivity : ComponentActivity() {
                 onPair = { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
                 onNotificationAccess = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                 notificationAccess = isNotificationAccessEnabled(),
+                isDefaultDialer = isDefaultDialer(),
+                onDefaultDialer = { requestDefaultDialer() },
                 onMaps = { launch(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q="))) },
                 onMusic = { launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)) },
                 onPhone = { launch(Intent(Intent.ACTION_DIAL)) },
                 onVoice = { startVoice() },
                 onDial = { LinkManager.sendCommand("DIAL", it) },
                 onMedia = { LinkManager.sendCommand("MEDIA", it) },
-                onReply = { notificationKey, reply -> LinkManager.sendCommand("REPLY", notificationKey, reply) }
+                onReply = { notificationKey, reply -> LinkManager.sendCommand("REPLY", notificationKey, reply) },
+                onCall = { LinkManager.sendCommand("CALL", it) }
             )
         }
+    }
+
+    private fun isDefaultDialer(): Boolean {
+        val manager = getSystemService(RoleManager::class.java)
+        return manager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
+    }
+
+    private fun requestDefaultDialer() {
+        val manager = getSystemService(RoleManager::class.java)
+        if (manager == null || !manager.isRoleAvailable(RoleManager.ROLE_DIALER)) {
+            Toast.makeText(this, "Default dialer role is unavailable on this device", Toast.LENGTH_LONG).show()
+            return
+        }
+        dialerRoleLauncher.launch(manager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
     }
 
     private fun isNotificationAccessEnabled(): Boolean {
@@ -201,6 +229,12 @@ private fun DriveDeckConnectScreen(
                                     OutlinedTextField(value = replyText, onValueChange = { replyText = it }, label = { Text("Quick reply") }, modifier = Modifier.fillMaxWidth())
                                     Button(onClick = { if (replyText.isNotBlank()) { onReply(event.key.removePrefix("reply:"), replyText); replyText = "" } }, enabled = replyText.isNotBlank()) { Text("Send reply") }
                                 }
+                                if (event.app == "call-control") {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { onCall("ANSWER") }, enabled = event.body == "RINGING") { Text("Answer") }
+                                        OutlinedButton(onClick = { onCall(if (event.body == "RINGING") "REJECT" else "END") }, enabled = event.body in listOf("RINGING", "ACTIVE", "HOLDING")) { Text(if (event.body == "RINGING") "Reject" else "End call") }
+                                    }
+                                }
                             }
                         }
                     }
@@ -212,6 +246,9 @@ private fun DriveDeckConnectScreen(
                 Button(onClick = onNotificationAccess, modifier = Modifier.fillMaxWidth()) {
                     Text(if (notificationAccess) "Notification access enabled" else "Enable notification access")
                 }
+                Text("Optional: enable remote cellular call controls", color = Accent, modifier = Modifier.align(Alignment.Start).padding(top = 16.dp))
+                Text("Android requires DriveDeck to be your default dialer on this SIM phone. You can change this back in Android Settings.", color = Color.LightGray, fontSize = 11.sp)
+                Button(onClick = onDefaultDialer, modifier = Modifier.fillMaxWidth()) { Text(if (isDefaultDialer) "Default dialer enabled" else "Set DriveDeck as default dialer") }
                 Text("2. Connect both phones", color = Accent, modifier = Modifier.align(Alignment.Start).padding(top = 18.dp))
                 OutlinedTextField(value = wifiIp, onValueChange = onWifiIp, label = { Text("Dashboard phone Wi-Fi IP") }, modifier = Modifier.fillMaxWidth())
                 Button(onClick = onConnectWifi, modifier = Modifier.fillMaxWidth()) { Text("Connect using Wi-Fi") }
