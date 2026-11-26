@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) permissions += Manifest.permission.POST_NOTIFICATIONS
         if (permissions.isNotEmpty()) permissionLauncher.launch(permissions.toTypedArray())
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        LinkManager.startDashboard()
         setContent {
             var role by remember { mutableStateOf("Dashboard phone") }
             var wifiIp by remember { mutableStateOf("") }
