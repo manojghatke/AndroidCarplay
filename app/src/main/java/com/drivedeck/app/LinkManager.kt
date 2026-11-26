@@ -33,6 +33,7 @@ object LinkManager {
     @Volatile private var clientMode: String? = null
     @Volatile private var clientAddress: String? = null
     @Volatile private var reconnecting = false
+    @Volatile private var bluetoothStarting = false
 
     fun dashboardIp(context: Context): String {
         return try {
@@ -43,20 +44,21 @@ object LinkManager {
     }
 
     fun startDashboard() {
-        if (running) return
-        running = true
-        Thread {
-            try {
-                val server = ServerSocket(PORT)
-                wifiServer = server
-                onStatus?.invoke("Wi-Fi dashboard ready on port $PORT")
-                while (running) {
-                    val socket = server.accept()
-                    attach(socket.getInputStream().bufferedReader(), socket.getOutputStream().writer().buffered()) { socket.close() }
-                    onStatus?.invoke("Phone connected over Wi-Fi")
-                }
-            } catch (e: Exception) { if (running) onStatus?.invoke("Wi-Fi: ${e.message}") }
-        }.start()
+        if (!running) {
+            running = true
+            Thread {
+                try {
+                    val server = ServerSocket(PORT)
+                    wifiServer = server
+                    onStatus?.invoke("Wi-Fi dashboard ready on port $PORT")
+                    while (running) {
+                        val socket = server.accept()
+                        attach(socket.getInputStream().bufferedReader(), socket.getOutputStream().writer().buffered()) { socket.close() }
+                        onStatus?.invoke("Phone connected over Wi-Fi")
+                    }
+                } catch (e: Exception) { if (running) onStatus?.invoke("Wi-Fi: ${e.message}") }
+            }.start()
+        }
         startBluetoothServer()
     }
 
@@ -120,6 +122,8 @@ object LinkManager {
 
     @SuppressLint("MissingPermission")
     private fun startBluetoothServer() {
+        if (bluetoothStarting || bluetoothServer != null) return
+        bluetoothStarting = true
         Thread {
             try {
                 val adapter = BluetoothAdapter.getDefaultAdapter() ?: return@Thread
@@ -132,6 +136,7 @@ object LinkManager {
                     onStatus?.invoke("Phone connected over Bluetooth")
                 }
             } catch (e: Exception) { if (running) onStatus?.invoke("Bluetooth standby: pair phones first") }
+            finally { bluetoothStarting = false }
         }.start()
     }
 
@@ -199,6 +204,7 @@ object LinkManager {
         try { bluetoothServer?.close() } catch (_: Exception) { }
         wifiServer = null
         bluetoothServer = null
+        bluetoothStarting = false
         synchronized(lock) {
             try { writer?.close() } catch (_: Exception) { }
             writer = null
