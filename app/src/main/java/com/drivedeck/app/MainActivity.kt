@@ -68,7 +68,8 @@ class MainActivity : ComponentActivity() {
                 LinkManager.onEvent = { app, title, body, key ->
                     runOnUiThread {
                         if (app == "command") {
-                            if (title == "DIAL") openDialer(body)\n                            else if (title == "MEDIA") NotificationRelayService.controlMedia(this@MainActivity, body)
+                            if (title == "DIAL") openDialer(body)
+                            else if (title == "MEDIA") NotificationRelayService.controlMedia(this@MainActivity, body)
                         } else {
                             events.add(0, DriveEvent(app, title, body, key))
                             while (events.size > 40) events.removeAt(events.lastIndex)
@@ -91,7 +92,8 @@ class MainActivity : ComponentActivity() {
                 onMusic = { launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)) },
                 onPhone = { launch(Intent(Intent.ACTION_DIAL)) },
                 onVoice = { startVoice() },
-                onDial = { LinkManager.sendCommand("DIAL", it) },\n                onMedia = { LinkManager.sendCommand("MEDIA", it) }
+                onDial = { LinkManager.sendCommand("DIAL", it) },
+                onMedia = { LinkManager.sendCommand("MEDIA", it) }
             )
         }
     }
