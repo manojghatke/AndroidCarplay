@@ -147,7 +147,7 @@ private fun DriveDeckConnectScreen(
     onConnectWifi: () -> Unit, onConnectBluetooth: () -> Unit,
     onPair: () -> Unit, onNotificationAccess: () -> Unit, notificationAccess: Boolean,
     onMaps: () -> Unit, onMusic: () -> Unit, onPhone: () -> Unit, onVoice: () -> Unit,
-    onDial: (String) -> Unit
+    onDial: (String) -> Unit, onMedia: (String) -> Unit
 ) {
     var now by remember { mutableStateOf(Date()) }
     var number by remember { mutableStateOf("") }
@@ -173,6 +173,11 @@ private fun DriveDeckConnectScreen(
                     Tile("Music", "♫", Modifier.weight(1f), onMusic)
                     Tile("Phone", "☎", Modifier.weight(1f), onPhone)
                 }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onMedia("PREVIOUS") }, modifier = Modifier.weight(1f)) { Text("⏮ Previous") }
+                    Button(onClick = { onMedia("PLAY_PAUSE") }, modifier = Modifier.weight(1f)) { Text("▶ / Ⅱ") }
+                    OutlinedButton(onClick = { onMedia("NEXT") }, modifier = Modifier.weight(1f)) { Text("Next ⏭") }
+                }
                 Text("Connection details", color = Accent, modifier = Modifier.padding(top = 12.dp))
                 Text("Wi-Fi IP: ${LinkManager.dashboardIp(androidx.compose.ui.platform.LocalContext.current)}  •  Port $47832", color = Color.LightGray, fontSize = 12.sp)
                 Text("Keep this screen open while connected. On the main phone, enter this IP.", color = Color.Gray, fontSize = 11.sp)
@@ -183,7 +188,7 @@ private fun DriveDeckConnectScreen(
                     items(events) { event ->
                         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
                             Column(Modifier.padding(12.dp)) {
-                                Text(event.title.ifBlank { event.app }, color = Color.White, fontWeight = FontWeight.Bold)
+                                Text(if (event.app.startsWith("incoming-call:")) "INCOMING CALL • " + event.title else event.title.ifBlank { event.app }, color = Color.White, fontWeight = FontWeight.Bold)
                                 Text(event.body, color = Color.LightGray, fontSize = 13.sp)
                                 Text(event.app, color = Accent, fontSize = 10.sp)
                             }
