@@ -3,12 +3,21 @@ package com.drivedeck.app
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.app.RemoteInput
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import java.util.concurrent.ConcurrentHashMap
 
 class NotificationRelayService : NotificationListenerService() {
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        replyActions.remove(sbn.key)
+        super.onNotificationRemoved(sbn)
+    }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
     }
@@ -22,11 +31,32 @@ class NotificationRelayService : NotificationListenerService() {
         val text = extras.getCharSequence("android.text")?.toString()
             ?: extras.getCharSequence("android.bigText")?.toString().orEmpty()
         if (title.isBlank() && text.isBlank()) return
+        val replyAction = sbn.notification.actions?.firstOrNull { !it.remoteInputs.isNullOrEmpty() }
+        if (replyAction != null) replyActions[sbn.key] = replyAction else replyActions.remove(sbn.key)
+        val eventKey = if (replyAction != null) "reply:" + sbn.key else sbn.key
         val app = if (isCall) "incoming-call:" + sbn.packageName else sbn.packageName
-        LinkManager.sendNotification(app, title, text, sbn.key)
+        LinkManager.sendNotification(app, title, text, eventKey)
     }
 
     companion object {
+        private val replyActions = ConcurrentHashMap<String, Notification.Action>()
+
+        @JvmStatic
+        fun sendReply(context: Context, notificationKey: String, replyText: String): Boolean {
+            val action = replyActions[notificationKey] ?: return false
+            val inputs = action.remoteInputs ?: return false
+            return try {
+                val fillInIntent = Intent()
+                val results = Bundle()
+                inputs.forEach { results.putCharSequence(it.resultKey, replyText) }
+                RemoteInput.addResultsToIntent(inputs, fillInIntent, results)
+                action.actionIntent.send(context, 0, fillInIntent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
         /**
          * Uses sessions exposed by apps that allow notification-listener media control.
          * No audio is routed by DriveDeck; the source music app remains the media player.
