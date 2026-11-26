@@ -1,40 +1,46 @@
 # DriveDeck Connect
 
-A two-phone Android dashboard/companion prototype for Android 11 (API 30) and newer.
+DriveDeck Connect is an Android 11+ two-phone dashboard/companion prototype. Install the same APK on both phones: one phone acts as the landscape dashboard, while the SIM-equipped phone supplies notification previews and media-session controls.
 
-## Phone roles
-- **Dashboard phone:** starts a local TCP server on port 47832 and a paired Bluetooth Classic RFCOMM server. Keep DriveDeck open while using the dashboard.
-- **Main phone:** retains its SIM and uses Android Notification Listener access to mirror supported notification title/text to the dashboard. Connect by entering the dashboard phone's Wi-Fi IP, or pair both phones in Android Bluetooth settings and enter the dashboard phone's Bluetooth MAC address as a fallback.
+## Current features
 
-## Current functionality
-- Two role modes in one APK (install the same APK on both phones).
-- Local Wi-Fi TCP connection and paired Bluetooth Classic RFCOMM fallback.
-- Notification title/body forwarding from apps that post Android notifications (including SMS and messaging apps when their notification previews are enabled).
-- Dashboard clock, navigation launch, music app launch, phone dialer and voice shortcuts.
-- Dashboard can request the main phone to open its dialer for a typed number.
+- **Two roles in one APK:** Dashboard phone and Main phone companion.
+- **Wi-Fi and Bluetooth transport:** local TCP on port 47832 or paired Bluetooth Classic RFCOMM.
+- **Notification mirroring:** forwards supported Android notification titles and preview text from the main phone. Incoming-call category notifications are also surfaced as call alerts when the phone's dialer posts them.
+- **Dashboard shortcuts:** Maps/navigation, music app, dialer and voice recognition.
+- **Remote music controls:** previous, play/pause and next using active Android media sessions exposed by the music app.
+- **Landscape dashboard:** dashboard role requests sensor-landscape orientation; companion role uses portrait.
+- **Dial request:** dashboard can ask the main phone to open its dialer with a number; the user confirms the call on the main phone.
 
 ## Setup
-1. Install the same APK on both Android 11+ phones.
-2. On the dashboard phone choose **Dashboard phone** and keep DriveDeck open. Connect both phones to the same Wi-Fi network; the dashboard shows its IP address.
-3. On the main phone choose **Main phone companion**, enable DriveDeck notification access in Android Settings, then enter the dashboard IP and tap **Connect using Wi-Fi**.
-4. If Wi-Fi is unavailable, pair the two phones in Android Bluetooth settings. Enter the dashboard phone's Bluetooth MAC address on the main phone and tap **Connect Bluetooth**.
-5. Send a test notification to the main phone.
 
-## Android limitations and privacy
-- Notification access is a powerful user-granted permission. Notification content is sent over the local Wi-Fi or paired Bluetooth link; this starter does not use a cloud relay or analytics. The current prototype does not encrypt the application-level message stream, so use only on a trusted network and do not forward sensitive notification previews.
-- Some apps hide notification previews, so their message text cannot be forwarded. This build mirrors notification text; it does not yet implement universal SMS/WhatsApp reply.
-- Cellular call answer/reject requires a supported Bluetooth hands-free (HFP) implementation or a default-dialer/InCallService role. This build does **not** remotely answer or reject calls. A dial request opens the main phone's dialer for user confirmation.
-- Android manufacturers may restrict background services/networking. Keep the app open during testing; battery optimization may need to be disabled manually.
-- This is not a certified Android Auto receiver and does not project Android Auto onto a vehicle head unit. Use safely and obey hands-free laws.
+1. Install the same debug APK on both Android 11+ phones.
+2. On the phone used as the dashboard, open DriveDeck Connect and leave the role as **Dashboard**. Keep both phones on the same Wi-Fi network. The dashboard displays its local IP address.
+3. On the SIM-equipped phone, select **Main phone**, enable DriveDeck notification access in Android Settings, enter the dashboard IP and tap **Connect using Wi-Fi**.
+4. For Bluetooth, first pair both phones in Android Bluetooth settings. On the main phone enter the dashboard phone's Bluetooth MAC address and tap **Connect Bluetooth**.
+5. Start music on the main phone. Use the dashboard's previous/play-pause/next controls. The music app must expose an active Android media session.
+6. Send a test SMS or messaging notification to the main phone to verify notification mirroring.
+
+## Important Android limitations
+
+- **Call screen / hands-free:** incoming-call notification alerts can be mirrored, but this prototype does not answer or reject cellular calls and does not yet implement Bluetooth HFP or Android Telecom/InCallService integration. A dial request only opens the dialer for confirmation.
+- **SMS / WhatsApp replies:** notification previews can be mirrored when the source app allows previews. Reply actions are not implemented yet; support differs by app and Android version.
+- **Automatic reconnection:** not implemented yet. If a link drops, reconnect from the Main phone screen.
+- Media transport commands work only with apps that publish active media sessions and allow the notification-listener service to control them.
+- Notification access is powerful. Notification content travels over the local Wi-Fi or paired Bluetooth link. The application-level message stream is Base64 framed, **not encrypted**. Use a trusted private network and avoid forwarding sensitive previews.
+- This is not a certified Android Auto receiver and does not project Android Auto onto a vehicle head unit. Use safely and obey local hands-free laws.
 
 ## Build on Windows 11
-1. Install Android Studio and JDK 17.
-2. Clone: `git clone https://github.com/manojghatke/AndroidCarplay.git`
-3. Open the project in Android Studio and allow Gradle sync.
-4. Build > Build Bundle(s) / APK(s) > Build APK(s).
-5. APK: `app/build/outputs/apk/debug/app-debug.apk`
 
-GitHub Actions also builds a debug APK on pushes to main.
+1. Install Android Studio with Android SDK Platform 35 and JDK 17.
+2. Clone this repository:
+   `git clone https://github.com/manojghatke/AndroidCarplay.git`
+3. Open the cloned folder in Android Studio. The Android application module is `app`.
+4. Allow Gradle sync, then choose **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
+5. The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
+GitHub Actions builds the debug APK on pushes to `main`, pull requests and manual workflow dispatch. Download the `DriveDeck-debug-apk` artifact from the workflow run.
 
-Build revision: DriveDeck Connect two-phone transport prototype.
+## Project status
+
+This is an actively developed prototype. The project now has a standard Gradle Android application module and CI workflow. Builds and device behavior still need verification on physical Android 11+ phones; no claim is made that every phone manufacturer or messaging app behaves identically.
