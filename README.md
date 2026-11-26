@@ -35,3 +35,6 @@ A two-phone Android dashboard/companion prototype for Android 11 (API 30) and ne
 5. APK: `app/build/outputs/apk/debug/app-debug.apk`
 
 GitHub Actions also builds a debug APK on pushes to main.
+
+
+Build revision: DriveDeck Connect two-phone transport prototype.
