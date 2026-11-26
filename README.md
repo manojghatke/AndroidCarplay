@@ -19,12 +19,12 @@ DriveDeck Connect is an Android 11+ two-phone dashboard/companion prototype. Ins
 2. On the phone used as the dashboard, open DriveDeck Connect and leave the role as **Dashboard**. Keep both phones on the same Wi-Fi network. The dashboard displays its local IP address.
 3. On the SIM-equipped phone, select **Main phone**, enable DriveDeck notification access in Android Settings, enter the dashboard IP and tap **Connect using Wi-Fi**.
 4. For Bluetooth, first pair both phones in Android Bluetooth settings. On the main phone enter the dashboard phone's Bluetooth MAC address and tap **Connect Bluetooth**.
-5. Start music on the main phone. Use the dashboard's previous/play-pause/next controls. The music app must expose an active Android media session.
-6. Send a test SMS or messaging notification to the main phone to verify notification mirroring.
+5. Optional: on the Main phone, tap **Set DriveDeck as default dialer** and approve Android's system prompt to enable remote Answer/Reject/End call controls. You can decline this and continue using all other features.\n6. Start music on the main phone. Use the dashboard's previous/play-pause/next controls. The music app must expose an active Android media session.
+7. Send a test SMS or messaging notification to the main phone to verify notification mirroring.
 
 ## Important Android limitations
 
-- **Call screen / hands-free:** incoming-call notification alerts can be mirrored, but this prototype does not answer or reject cellular calls and does not yet implement Bluetooth HFP or Android Telecom/InCallService integration. A dial request only opens the dialer for confirmation.
+- **Call control:** cellular Answer, Reject and End commands are available only after the user explicitly selects DriveDeck as the default dialer on the SIM-equipped Main phone. The user can restore their previous dialer in Android Settings. This does not itself route call audio to the dashboard phone or implement Bluetooth HFP; use the car's normal Bluetooth hands-free pairing for audio.
 - **SMS / WhatsApp replies:** notification previews can be mirrored when the source app allows previews. Reply actions are not implemented yet; support differs by app and Android version.
 - Media transport commands work only with apps that publish active media sessions and allow the notification-listener service to control them.
 - Notification access is powerful. Notification content travels over the local Wi-Fi or paired Bluetooth link. The application-level message stream is Base64 framed, **not encrypted**. Use a trusted private network and avoid forwarding sensitive previews.
