@@ -30,6 +30,9 @@ object LinkManager {
     @Volatile private var wifiServer: ServerSocket? = null
     @Volatile private var bluetoothServer: BluetoothServerSocket? = null
     @Volatile private var closeCurrent: (() -> Unit)? = null
+    @Volatile private var clientMode: String? = null
+    @Volatile private var clientAddress: String? = null
+    @Volatile private var reconnecting = false
 
     fun dashboardIp(context: Context): String {
         return try {
@@ -68,6 +71,7 @@ object LinkManager {
             } catch (_: Exception) { }
             synchronized(lock) { writer = null; closeCurrent = null }
             onStatus?.invoke("Connection closed")
+            if (running && clientMode != null) reconnectClient()
         }.start()
     }
 
@@ -99,12 +103,18 @@ object LinkManager {
     @SuppressLint("MissingPermission")
     fun connectWifi(ip: String) {
         running = true
+        clientMode = "wifi"
+        clientAddress = ip.trim()
         Thread {
             try {
-                val socket = Socket(ip.trim(), PORT)
+                val socket = Socket()
+                socket.connect(java.net.InetSocketAddress(clientAddress, PORT), 5000)
                 attach(socket.getInputStream().bufferedReader(), socket.getOutputStream().writer().buffered()) { socket.close() }
                 onStatus?.invoke("Connected over Wi-Fi")
-            } catch (e: Exception) { onStatus?.invoke("Wi-Fi connection failed: ${e.message}") }
+            } catch (e: Exception) {
+                onStatus?.invoke("Wi-Fi connection failed; retrying")
+                reconnectClient()
+            }
         }.start()
     }
 
@@ -128,22 +138,63 @@ object LinkManager {
     @SuppressLint("MissingPermission")
     fun connectBluetooth(mac: String) {
         running = true
+        clientMode = "bluetooth"
+        clientAddress = mac.trim()
         Thread {
             try {
                 val adapter = BluetoothAdapter.getDefaultAdapter()
                     ?: throw IllegalStateException("Bluetooth unavailable")
-                val device = adapter.getRemoteDevice(mac.trim())
+                val device = adapter.getRemoteDevice(clientAddress)
                 val socket: BluetoothSocket = device.createRfcommSocketToServiceRecord(SERVICE_UUID)
                 adapter.cancelDiscovery()
                 socket.connect()
                 attach(socket.inputStream.bufferedReader(), socket.outputStream.writer().buffered()) { socket.close() }
                 onStatus?.invoke("Connected over Bluetooth")
-            } catch (e: Exception) { onStatus?.invoke("Bluetooth connection failed: ${e.message}") }
+            } catch (_: Exception) {
+                onStatus?.invoke("Bluetooth connection failed; retrying")
+                reconnectClient()
+            }
+        }.start()
+    }
+
+    private fun reconnectClient() {
+        if (!running || clientMode == null || reconnecting) return
+        reconnecting = true
+        Thread {
+            try {
+                while (running && clientMode != null) {
+                    try {
+                        if (clientMode == "wifi") {
+                            val socket = Socket()
+                            socket.connect(java.net.InetSocketAddress(clientAddress, PORT), 5000)
+                            attach(socket.getInputStream().bufferedReader(), socket.getOutputStream().writer().buffered()) { socket.close() }
+                            onStatus?.invoke("Reconnected over Wi-Fi")
+                        } else if (clientMode == "bluetooth") {
+                            val adapter = BluetoothAdapter.getDefaultAdapter()
+                                ?: throw IllegalStateException("Bluetooth unavailable")
+                            val device = adapter.getRemoteDevice(clientAddress)
+                            val socket = device.createRfcommSocketToServiceRecord(SERVICE_UUID)
+                            adapter.cancelDiscovery()
+                            socket.connect()
+                            attach(socket.inputStream.bufferedReader(), socket.outputStream.writer().buffered()) { socket.close() }
+                            onStatus?.invoke("Reconnected over Bluetooth")
+                        }
+                        return@Thread
+                    } catch (_: Exception) {
+                        onStatus?.invoke("Reconnecting to main/dashboard phone…")
+                        try { Thread.sleep(4000) } catch (_: InterruptedException) { return@Thread }
+                    }
+                }
+            } finally {
+                reconnecting = false
+            }
         }.start()
     }
 
     fun stop() {
         running = false
+        clientMode = null
+        clientAddress = null
         try { wifiServer?.close() } catch (_: Exception) { }
         try { bluetoothServer?.close() } catch (_: Exception) { }
         wifiServer = null
