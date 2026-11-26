@@ -10,6 +10,7 @@ DriveDeck Connect is an Android 11+ two-phone dashboard/companion prototype. Ins
 - **Dashboard shortcuts:** Maps/navigation, music app, dialer and voice recognition.
 - **Remote music controls:** previous, play/pause and next using active Android media sessions exposed by the music app.
 - **Landscape dashboard:** dashboard role requests sensor-landscape orientation; companion role uses portrait.
+- **Automatic reconnect:** the Main phone retries the selected Wi-Fi or Bluetooth link after a dropped connection while DriveDeck remains running.
 - **Dial request:** dashboard can ask the main phone to open its dialer with a number; the user confirms the call on the main phone.
 
 ## Setup
@@ -25,7 +26,6 @@ DriveDeck Connect is an Android 11+ two-phone dashboard/companion prototype. Ins
 
 - **Call screen / hands-free:** incoming-call notification alerts can be mirrored, but this prototype does not answer or reject cellular calls and does not yet implement Bluetooth HFP or Android Telecom/InCallService integration. A dial request only opens the dialer for confirmation.
 - **SMS / WhatsApp replies:** notification previews can be mirrored when the source app allows previews. Reply actions are not implemented yet; support differs by app and Android version.
-- **Automatic reconnection:** not implemented yet. If a link drops, reconnect from the Main phone screen.
 - Media transport commands work only with apps that publish active media sessions and allow the notification-listener service to control them.
 - Notification access is powerful. Notification content travels over the local Wi-Fi or paired Bluetooth link. The application-level message stream is Base64 framed, **not encrypted**. Use a trusted private network and avoid forwarding sensitive previews.
 - This is not a certified Android Auto receiver and does not project Android Auto onto a vehicle head unit. Use safely and obey local hands-free laws.
