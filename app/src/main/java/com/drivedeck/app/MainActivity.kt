@@ -98,7 +98,8 @@ class MainActivity : ComponentActivity() {
                 onPhone = { launch(Intent(Intent.ACTION_DIAL)) },
                 onVoice = { startVoice() },
                 onDial = { LinkManager.sendCommand("DIAL", it) },
-                onMedia = { LinkManager.sendCommand("MEDIA", it) },\n                onReply = { notificationKey, reply -> LinkManager.sendCommand("REPLY", notificationKey, reply) }
+                onMedia = { LinkManager.sendCommand("MEDIA", it) },
+                onReply = { notificationKey, reply -> LinkManager.sendCommand("REPLY", notificationKey, reply) }
             )
         }
     }
